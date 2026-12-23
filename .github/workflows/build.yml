@@ -1,0 +1,42 @@
+name: build
+
+# Tests every push. A tag such as v1.0.1 also publishes a release.
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Test
+        run: cargo test --lib --locked
+
+      - name: Build
+        run: |
+          cargo build --release --locked
+          mkdir dist
+          cp target/release/porofessor-patch.exe dist/
+          cd dist
+          sha256sum porofessor-patch.exe > SHA256SUMS
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          grep -qx "version = \"${TAG#v}\"" Cargo.toml || { echo "::error::$TAG does not match Cargo.toml"; exit 1; }
+          gh release create "$TAG" dist/* --title "$TAG" --notes "Download **porofessor-patch.exe** and run it."
